@@ -388,3 +388,107 @@ export async function cancelSubscriptionAction() {
     return { error: "Failed to cancel subscription" };
   }
 }
+
+/**
+ * Import preset onboarding data for a creative profile into a real user database
+ */
+export async function importPresetDataAction(profileType: string) {
+  const user = await getSessionUser();
+  if (!user) return { error: "Unauthorized" };
+
+  try {
+    const userId = user.id;
+
+    // Delete current user categories and expenses to start fresh
+    await (sqlClient as any)(`DELETE FROM expenses WHERE "userId" = $1`, [userId]);
+    await (sqlClient as any)(`DELETE FROM categories WHERE "userId" = $1`, [userId]);
+
+    // Define presets
+    let categories: { name: string; budget: number | null }[] = [];
+    let expenses: { amount: number; category: string; note: string; date: string }[] = [];
+
+    const getPastDateStr = (daysAgo: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() - daysAgo);
+      return d.toISOString().split("T")[0];
+    };
+
+    if (profileType === "designer") {
+      categories = [
+        { name: "Software & SaaS", budget: 150 },
+        { name: "Marketing & Web", budget: 100 },
+        { name: "Gear & Supplies", budget: 250 },
+        { name: "Client Meals", budget: 50 },
+      ];
+      expenses = [
+        { amount: 15.00, category: "Software & SaaS", note: "Figma Professional", date: getPastDateStr(1) },
+        { amount: 29.00, category: "Marketing & Web", note: "Webflow Hosting", date: getPastDateStr(2) },
+        { amount: 120.00, category: "Gear & Supplies", note: "Type Licenses", date: getPastDateStr(3) },
+        { amount: 50.00, category: "Gear & Supplies", note: "Font Assets", date: getPastDateStr(4) },
+        { amount: 12.00, category: "Client Meals", note: "Client coffee at Blue Bottle", date: getPastDateStr(5) },
+        { amount: 54.99, category: "Software & SaaS", note: "Adobe Creative Cloud", date: getPastDateStr(6) },
+        { amount: 6.00, category: "Software & SaaS", note: "Google Workspace", date: getPastDateStr(7) },
+      ];
+    } else if (profileType === "copywriter") {
+      categories = [
+        { name: "Software & SaaS", budget: 100 },
+        { name: "Office & Shipping", budget: 50 },
+        { name: "Gear & Supplies", budget: 100 },
+        { name: "Client Meals", budget: 100 },
+        { name: "Marketing & Web", budget: 50 },
+      ];
+      expenses = [
+        { amount: 30.00, category: "Software & SaaS", note: "Grammarly Premium", date: getPastDateStr(1) },
+        { amount: 15.00, category: "Office & Shipping", note: "Physical notebooks & stationery", date: getPastDateStr(2) },
+        { amount: 45.00, category: "Gear & Supplies", note: "Research Materials (Industry report)", date: getPastDateStr(3) },
+        { amount: 85.00, category: "Client Meals", note: "Client dinner (contract review)", date: getPastDateStr(4) },
+        { amount: 8.00, category: "Software & SaaS", note: "Notion Personal Pro", date: getPastDateStr(5) },
+        { amount: 10.00, category: "Marketing & Web", note: "Substack Writer Pro", date: getPastDateStr(6) },
+        { amount: 25.00, category: "Gear & Supplies", note: "Books & reference materials", date: getPastDateStr(7) },
+      ];
+    } else if (profileType === "photographer") {
+      categories = [
+        { name: "Rent & Studio", budget: 500 },
+        { name: "Gear & Supplies", budget: 400 },
+        { name: "Subcontractors", budget: 700 },
+        { name: "Business Travel", budget: 200 },
+        { name: "Software & SaaS", budget: 50 },
+      ];
+      expenses = [
+        { amount: 450.00, category: "Rent & Studio", note: "Studio rentals (Creative Space)", date: getPastDateStr(1) },
+        { amount: 350.00, category: "Gear & Supplies", note: "Gear rentals (85mm Lens)", date: getPastDateStr(2) },
+        { amount: 600.00, category: "Subcontractors", note: "Assistant / Second-shooter", date: getPastDateStr(3) },
+        { amount: 150.00, category: "Business Travel", note: "Travel mileage & gas", date: getPastDateStr(4) },
+        { amount: 35.00, category: "Gear & Supplies", note: "SD cards & lens cleaning kit", date: getPastDateStr(5) },
+        { amount: 200.00, category: "Subcontractors", note: "Photo editor subcontract fee", date: getPastDateStr(6) },
+        { amount: 24.00, category: "Software & SaaS", note: "Capture One SaaS Pro", date: getPastDateStr(7) },
+      ];
+    }
+
+    // Insert categories
+    for (const cat of categories) {
+      const catId = crypto.randomUUID();
+      await (sqlClient as any)(
+        `INSERT INTO categories (id, name, budget, "userId", "createdAt") 
+         VALUES ($1, $2, $3, $4, NOW())`,
+        [catId, cat.name, cat.budget, userId]
+      );
+    }
+
+    // Insert expenses
+    for (const exp of expenses) {
+      const expId = crypto.randomUUID();
+      await (sqlClient as any)(
+        `INSERT INTO expenses (id, amount, category, note, date, "userId", "createdAt") 
+         VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
+        [expId, exp.amount, exp.category, exp.note, exp.date, userId]
+      );
+    }
+
+    revalidatePath("/dashboard");
+    return { success: true };
+  } catch (error) {
+    console.error("Error importing presets:", error);
+    return { error: "Failed to import presets" };
+  }
+}
